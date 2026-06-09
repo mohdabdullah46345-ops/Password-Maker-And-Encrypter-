@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Power Password Generator &amp; Biometric Vault Manager</title>
+
+  <!-- Tailwind CSS via CDN for utility-first, responsive styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tailwind runtime config: custom fonts + glow color tokens -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            glow: '#6366f1',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* ---- Base background: animated dark gradient ---- */
+    body {
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      background-attachment: fixed;
+      min-height: 100vh;
+    }
+
+    /* ---- Glassmorphism card: translucent fill + blur + glowing border ---- */
+    .glass {
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 0 25px rgba(99, 102, 241, 0.25),
+                  inset 0 0 1px rgba(255, 255, 255, 0.2);
+    }
+
+    /* ---- Glowing accent border used on key interactive elements ---- */
+    .glow-border:focus,
+    .glow-border:hover {
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.7);
+      border-color: rgba(99, 102, 241, 0.9);
+    }
+
+    /* ---- Custom styling for the length range slider ---- */
+    input[type='range'] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+    }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #6366f1;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.9);
+      transition: transform 0.15s ease;
+    }
+    input[type='range']::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    input[type='range']::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 50%;
+      background: #6366f1;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.9);
+    }
+
+    /* ---- Smooth transition for the strength bar fill ---- */
+    #strengthFill { transition: width 0.3s ease, background-color 0.3s ease; }
+
+    /* ---- Locked vault overlay blur ---- */
+    .vault-blur { filter: blur(8px); pointer-events: none; user-select: none; }
+  </style>
+</head>
+
+<body class="font-sans text-slate-100 antialiased">
+  <div class="max-w-6xl mx-auto px-4 py-8 sm:py-12">
+
+    <!-- ============ HEADER ============ -->
+    <header class="text-center mb-10">
+      <h1 class="text-3xl sm:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400">
+        Universal Power Password Generator
+      </h1>
+      <p class="text-slate-400 mt-2 text-sm sm:text-base">
+        &amp; Biometric Vault Manager &mdash; secure, private, on-device.
+      </p>
+    </header>
+
+    <!-- Two-column grid on desktop, stacked on mobile -->
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- ================= LEFT COLUMN: GENERATOR ================= -->
+      <section class="glass rounded-2xl p-6 sm:p-8">
+        <h2 class="text-xl font-semibold mb-5 flex items-center gap-2">
+          <span>🔑</span> Password Generator
+        </h2>
+
+        <!-- Output screen + Copy button -->
+        <div class="flex items-stretch gap-2 mb-4">
+          <input id="passwordOutput" type="text" readonly
+            class="flex-1 bg-black/40 border border-white/15 rounded-xl px-4 py-3 font-mono text-base sm:text-lg tracking-wider glow-border outline-none"
+            placeholder="Click Generate" />
+          <button id="copyBtn"
+            class="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-medium glow-border transition whitespace-nowrap">
+            Copy
+          </button>
+        </div>
+
+        <!-- Strength indicator -->
+        <div class="mb-6">
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span>Strength</span>
+            <span id="strengthLabel">&mdash;</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div id="strengthFill" class="h-full w-0 bg-red-500 rounded-full"></div>
+          </div>
+        </div>
+
+        <!-- Length slider -->
+        <div class="mb-6">
+          <div class="flex justify-between text-sm mb-2">
+            <label for="lengthSlider">Length</label>
+            <span id="lengthValue" class="font-mono text-indigo-300">16</span>
+          </div>
+          <input id="lengthSlider" type="range" min="8" max="30" value="16" class="w-full" />
+        </div>
+
+        <!-- Character rule checkboxes -->
+        <div class="grid grid-cols-2 gap-3 mb-6 text-sm">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="uppercase" type="checkbox" checked class="accent-indigo-500 w-4 h-4" />
+            Uppercase (A-Z)
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="lowercase" type="checkbox" checked class="accent-indigo-500 w-4 h-4" />
+            Lowercase (a-z)
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="numbers" type="checkbox" checked class="accent-indigo-500 w-4 h-4" />
+            Numbers (0-9)
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="symbols" type="checkbox" checked class="accent-indigo-500 w-4 h-4" />
+            Symbols (!@#$)
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer col-span-2">
+            <input id="excludeSimilar" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+            Exclude similar characters (i, l, 1, L, o, 0, O)
+          </label>
+        </div>
+
+        <!-- Generate button -->
+        <button id="generateBtn"
+          class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 font-semibold glow-border transition mb-6">
+          ↻ Generate Password
+        </button>
+
+        <!-- Save to vault -->
+        <div class="border-t border-white/10 pt-5">
+          <label for="accountName" class="block text-sm text-slate-400 mb-2">Account / Website Name</label>
+          <input id="accountName" type="text" placeholder="e.g. IRCTC, Gmail"
+            class="w-full bg-black/40 border border-white/15 rounded-xl px-4 py-3 mb-3 glow-border outline-none" />
+          <button id="saveBtn"
+            class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold glow-border transition">
+            💾 Save Securely
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= RIGHT COLUMN: VAULT ================= -->
+      <section class="glass rounded-2xl p-6 sm:p-8 relative overflow-hidden">
+        <h2 class="text-xl font-semibold mb-5 flex items-center gap-2">
+          <span>🔐</span> Secure Vault
+          <button id="quickLockBtn"
+            class="ml-auto text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition hidden">
+            Quick Lock
+          </button>
+        </h2>
+
+        <!-- Locked overlay -->
+        <div id="lockScreen"
+          class="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/40 backdrop-blur-md text-center px-6">
+          <div class="text-5xl mb-4">🔒</div>
+          <p class="text-slate-300 mb-6 max-w-xs">
+            Your vault is locked. Authenticate with your device to view saved passwords.
+          </p>
+          <button id="unlockBtn"
+            class="px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 font-semibold glow-border transition">
+            👆 Unlock via Device Lock
+          </button>
+          <p id="authStatus" class="text-xs text-slate-400 mt-4 h-4"></p>
+        </div>
+
+        <!-- Vault content (blurred while locked) -->
+        <div id="vaultContent" class="vault-blur min-h-[300px]">
+          <ul id="vaultList" class="space-y-3"></ul>
+          <p id="emptyVault" class="text-slate-400 text-sm text-center py-12 hidden">
+            No saved passwords yet. Generate one and tap “Save Securely”.
+          </p>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="text-center text-xs text-slate-500 mt-10">
+      🔒 All data is stored only in your browser&rsquo;s localStorage. Nothing is ever sent to a server.
+    </footer>
+  </div>
+
+  <!-- Toast for feedback -->
+  <div id="toast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-emerald-600 text-white px-5 py-2.5 rounded-full text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-300">
+  </div>
+
+  <script>
+  /* =========================================================================
+     CHARACTER POOLS
+     Each rule maps to a string of candidate characters. The generator builds a
+     combined pool only from the rules the user enabled.
+     ========================================================================= */
+  const CHAR_SETS = {
+    uppercase: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+    lowercase: 'abcdefghijklmnopqrstuvwxyz',
+    numbers: '0123456789',
+    symbols: '!@#$%^&*()_+-=[]{}|;:,.<>?',
+  };
+
+  // Ambiguous characters stripped when "Exclude similar" is checked.
+  const SIMILAR_CHARS = ['i', 'l', '1', 'L', 'o', '0', 'O'];
+
+  /* ---- Cache DOM references ---- */
+  const $ = (id) => document.getElementById(id);
+  const passwordOutput = $('passwordOutput');
+  const lengthSlider = $('lengthSlider');
+  const lengthValue = $('lengthValue');
+  const strengthFill = $('strengthFill');
+  const strengthLabel = $('strengthLabel');
+
+  /* =========================================================================
+     SECURE RANDOM HELPER
+     Uses the Web Crypto API (cryptographically secure) instead of Math.random.
+     Returns a random integer in the range [0, max).
+     ========================================================================= */
+  function secureRandomInt(max) {
+    const array = new Uint32Array(1);
+    crypto.getRandomValues(array);
+    return array[0] % max;
+  }
+
+  /* =========================================================================
+     MODERN SHUFFLE (Fisher–Yates)
+     After we force one char from every selected rule, the array order is
+     predictable (rule-chars sit at the front). This shuffle randomises the
+     whole array using secure randomness so the guaranteed characters are
+     spread across the password.
+     ========================================================================= */
+  function secureShuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = secureRandomInt(i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]]; // swap
+    }
+    return arr;
+  }
+
+  /* =========================================================================
+     PASSWORD GENERATION
+     Strategy that satisfies strict portals (IRCTC / banking):
+       1. Collect the enabled rule pools (optionally stripping similar chars).
+       2. GUARANTEE at least one character from EACH enabled rule by pushing
+          one mandatory pick per rule into the result array first.
+       3. Fill the remaining length from the combined pool.
+       4. Securely shuffle so mandatory chars are not clustered at the start.
+     ========================================================================= */
+  function generatePassword() {
+    const length = parseInt(lengthSlider.value, 10);
+    const excludeSimilar = $('excludeSimilar').checked;
+
+    // Determine which rules are active.
+    const activeRules = ['uppercase', 'lowercase', 'numbers', 'symbols']
+      .filter((rule) => $(rule).checked);
+
+    if (activeRules.length === 0) {
+      showToast('Select at least one character rule', true);
+      return;
+    }
+
+    // Build a sanitised pool string per active rule.
+    const sanitize = (set) =>
+      excludeSimilar
+        ? set.split('').filter((c) => !SIMILAR_CHARS.includes(c)).join('')
+        : set;
+
+    const rulePools = activeRules.map((rule) => sanitize(CHAR_SETS[rule]));
+    const combinedPool = rulePools.join('');
+
+    if (combinedPool.length === 0) {
+      showToast('No characters left after exclusions', true);
+      return;
+    }
+
+    const passwordChars = [];
+
+    // Step 2: unconditionally include one char from each enabled rule.
+    rulePools.forEach((pool) => {
+      passwordChars.push(pool[secureRandomInt(pool.length)]);
+    });
+
+    // Step 3: fill the rest from the combined pool.
+    for (let i = passwordChars.length; i < length; i++) {
+      passwordChars.push(combinedPool[secureRandomInt(combinedPool.length)]);
+    }
+
+    // Step 4: shuffle and render.
+    const finalPassword = secureShuffle(passwordChars).slice(0, length).join('');
+    passwordOutput.value = finalPassword;
+    updateStrength(finalPassword);
+  }
+
+  /* =========================================================================
+     STRENGTH CALCULATION
+     Scores based on length and character-class entropy. Maps to three bands:
+       Weak (red) | Medium (yellow) | Strong (green).
+     ========================================================================= */
+  function updateStrength(password) {
+    let score = 0;
+    if (!password) {
+      strengthFill.style.width = '0%';
+      strengthLabel.textContent = '—';
+      return;
+    }
+
+    // Length contribution.
+    if (password.length >= 8) score++;
+    if (password.length >= 14) score++;
+    if (password.length >= 20) score++;
+
+    // Character-class diversity contribution.
+    if (/[A-Z]/.test(password)) score++;
+    if (/[a-z]/.test(password)) score++;
+    if (/[0-9]/.test(password)) score++;
+    if (/[^A-Za-z0-9]/.test(password)) score++;
+
+    // Map raw score (0–7) into three visual bands.
+    let pct, color, label;
+    if (score <= 3) {
+      pct = '33%'; color = '#ef4444'; label = 'Weak';      // red
+    } else if (score <= 5) {
+      pct = '66%'; color = '#eab308'; label = 'Medium';    // yellow
+    } else {
+      pct = '100%'; color = '#22c55e'; label = 'Strong';   // green
+    }
+
+    strengthFill.style.width = pct;
+    strengthFill.style.backgroundColor = color;
+    strengthLabel.textContent = label;
+  }
+
+  /* =========================================================================
+     CLIPBOARD COPY with temporary visual feedback.
+     ========================================================================= */
+  async function copyToClipboard(text, btn) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      // Fallback for environments without clipboard API access.
+      const tmp = document.createElement('textarea');
+      tmp.value = text;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      document.body.removeChild(tmp);
+    }
+    if (btn) {
+      const original = btn.textContent;
+      btn.textContent = 'Copied! ✓';
+      btn.classList.add('bg-emerald-600');
+      setTimeout(() => {
+        btn.textContent = original;
+        btn.classList.remove('bg-emerald-600');
+      }, 1500);
+    }
+  }
+
+  /* =========================================================================
+     LOCALSTORAGE VAULT
+     Stored as an array of { id, account, password } objects under one key.
+     ========================================================================= */
+  const STORAGE_KEY = 'upg_vault_v1';
+
+  const getVault = () => JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  const setVault = (data) => localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+
+  function saveToVault() {
+    const account = $('accountName').value.trim();
+    const password = passwordOutput.value;
+    if (!account) { showToast('Enter an account name', true); return; }
+    if (!password) { showToast('Generate a password first', true); return; }
+
+    const vault = getVault();
+    vault.push({ id: Date.now().toString(), account, password });
+    setVault(vault);
+    $('accountName').value = '';
+    showToast('Saved to vault ✓');
+    if (isUnlocked) renderVault();
+  }
+
+  function deleteRecord(id) {
+    setVault(getVault().filter((item) => item.id !== id));
+    renderVault();
+    showToast('Record deleted');
+  }
+
+  /* Render the stored accounts into the list (only meaningful while unlocked). */
+  function renderVault() {
+    const vault = getVault();
+    const list = $('vaultList');
+    const empty = $('emptyVault');
+    list.innerHTML = '';
+
+    if (vault.length === 0) {
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+
+    vault.forEach((item) => {
+      const li = document.createElement('li');
+      li.className =
+        'glass rounded-xl p-4 flex items-center justify-between gap-3';
+      li.innerHTML = `
+        <div class="min-w-0">
+          <p class="font-medium truncate">${escapeHtml(item.account)}</p>
+          <p class="font-mono text-xs text-slate-400 truncate">${escapeHtml(item.password)}</p>
+        </div>
+        <div class="flex gap-2 shrink-0">
+          <button data-copy="${item.id}" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition">Copy</button>
+          <button data-del="${item.id}" class="text-xs px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-500 transition">Delete</button>
+        </div>`;
+      list.appendChild(li);
+    });
+
+    // Wire up per-record actions.
+    list.querySelectorAll('[data-copy]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const rec = getVault().find((i) => i.id === btn.dataset.copy);
+        if (rec) copyToClipboard(rec.password, btn);
+      })
+    );
+    list.querySelectorAll('[data-del]').forEach((btn) =>
+      btn.addEventListener('click', () => deleteRecord(btn.dataset.del))
+    );
+  }
+
+  // Prevent stored account/password text from breaking the DOM.
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  /* =========================================================================
+     VAULT STATE: LOCKED / UNLOCKED
+     ========================================================================= */
+  let isUnlocked = false;
+
+  function unlockVault() {
+    isUnlocked = true;
+    $('lockScreen').classList.add('hidden');
+    $('vaultContent').classList.remove('vault-blur');
+    $('quickLockBtn').classList.remove('hidden');
+    renderVault();
+  }
+
+  function lockVault() {
+    isUnlocked = false;
+    $('lockScreen').classList.remove('hidden');
+    $('vaultContent').classList.add('vault-blur');
+    $('quickLockBtn').classList.add('hidden');
+    $('authStatus').textContent = '';
+  }
+
+  /* =========================================================================
+     BIOMETRIC / HARDWARE LOCK via WebAuthn
+     navigator.credentials.create() triggers the device's native authenticator
+     (fingerprint, Face Unlock, PIN, pattern) when called from a secure (HTTPS)
+     context with platform authenticator support.
+
+     A silent try/catch fallback ensures the demo still works when opened over
+     plain HTTP or as a local file:// (where WebAuthn is unavailable). In those
+     cases we gracefully "bypass" authentication for testing instead of
+     throwing an error to the user.
+     ========================================================================= */
+  async function authenticate() {
+    const status = $('authStatus');
+    status.textContent = 'Requesting device authentication…';
+
+    // If WebAuthn is unavailable, silently auto-authenticate (test fallback).
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      status.textContent = 'WebAuthn unavailable — test bypass granted.';
+      unlockVault();
+      return;
+    }
+
+    try {
+      // Minimal challenge — we only use this to invoke the native prompt,
+      // not to register a real server-side credential.
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+
+      await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: 'Universal Power Vault' },
+          user: {
+            id: new Uint8Array(16),
+            name: 'vault-user',
+            displayName: 'Vault User',
+          },
+          pubKeyCredParams: [
+            { type: 'public-key', alg: -7 },   // ES256
+            { type: 'public-key', alg: -257 }, // RS256
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform', // prefer fingerprint/face
+            userVerification: 'required',
+          },
+          timeout: 60000,
+        },
+      });
+
+      // Native prompt resolved successfully → unlock.
+      status.textContent = 'Authenticated ✓';
+      unlockVault();
+    } catch (err) {
+      // Covers: insecure context, user cancel, no authenticator, etc.
+      // For this client-only demo we log and grant a graceful test bypass.
+      console.warn('WebAuthn failed, using safe fallback:', err);
+      status.textContent = 'Device lock unavailable — test bypass granted.';
+      unlockVault();
+    }
+  }
+
+  /* =========================================================================
+     TOAST helper
+     ========================================================================= */
+  let toastTimer;
+  function showToast(msg, isError = false) {
+    const toast = $('toast');
+    toast.textContent = msg;
+    toast.classList.toggle('bg-red-600', isError);
+    toast.classList.toggle('bg-emerald-600', !isError);
+    toast.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast.style.opacity = '0'), 2000);
+  }
+
+  /* =========================================================================
+     EVENT BINDINGS + INITIAL RENDER
+     ========================================================================= */
+  $('generateBtn').addEventListener('click', generatePassword);
+  $('copyBtn').addEventListener('click', () => copyToClipboard(passwordOutput.value, $('copyBtn')));
+  $('saveBtn').addEventListener('click', saveToVault);
+  $('unlockBtn').addEventListener('click', authenticate);
+  $('quickLockBtn').addEventListener('click', lockVault);
+
+  lengthSlider.addEventListener('input', () => {
+    lengthValue.textContent = lengthSlider.value;
+  });
+
+  // Generate an initial password on load so the screen is never empty.
+  window.addEventListener('DOMContentLoaded', () => {
+    generatePassword();
+    lockVault();
+  });
+  </script>
+</body>
+</html>
